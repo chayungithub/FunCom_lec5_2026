@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>State Lab · FunCom Week 5</title>
+<style>
+  :root{
+    --navy:#222286; --blue:#E8F0FE; --orange:#FCE5CD; --green:#D9EAD3; --grey:#F3F3F3; --red:#F4CCCC;
+    --ink:#1b1b1f; --muted:#5f6368;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans Thai",Arial,sans-serif;color:var(--ink);background:#fff;
+       padding:calc(12px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
+  h1{font-size:22px;margin:4px 0 2px;color:var(--navy)}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 12px}
+  .card{border-radius:14px;padding:14px;margin:12px 0;background:var(--grey)}
+  .card.blue{background:var(--blue)} .card.orange{background:var(--orange)} .card.green{background:var(--green)} .card.red{background:var(--red)}
+  .card h2{font-size:17px;margin:0 0 8px;color:var(--navy)}
+  .th{font-size:13px;color:var(--muted)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button{font:inherit;font-size:16px;font-weight:600;border:0;border-radius:10px;padding:12px 14px;background:var(--navy);color:#fff;min-height:46px}
+  button.light{background:#fff;color:var(--navy);border:2px solid var(--navy)}
+  button:disabled{opacity:.4}
+  .big{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--navy)}
+  .chip{display:inline-block;padding:4px 10px;border-radius:99px;font-weight:700;font-size:14px;background:#fff;color:var(--navy)}
+  canvas{width:100%;height:auto;aspect-ratio:600/160;background:#fff;border-radius:10px;display:block}
+  table{width:100%;border-collapse:collapse;font-size:15px;background:#fff;border-radius:10px;overflow:hidden}
+  td{padding:8px;border-bottom:1px solid #e5e5e5;vertical-align:top} td:first-child{color:var(--muted);width:52%}
+  .verdict{font-size:20px;font-weight:800;color:var(--navy);margin:8px 0 4px}
+  ol{padding-left:20px;margin:6px 0} li{margin:4px 0}
+  .log{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:#fff;border-radius:8px;padding:8px;max-height:150px;overflow:auto;white-space:pre-wrap}
+  .switch{display:flex;align-items:center;gap:10px;font-weight:600}
+  .switch input{width:26px;height:26px}
+  svg text{font-family:inherit}
+  .note{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<h1>State Lab</h1>
+<p class="sub">FunCom · Lecture 5 · What happens to an app when you leave it? <br><span class="th">แอปเป็นอย่างไรเมื่อเราสลับไปแอปอื่น</span></p>
+
+<!-- 1. MATCH -->
+<div class="card blue">
+  <h2>1 · The match <span class="th">แมตช์</span></h2>
+  <canvas id="ball" width="600" height="160"></canvas>
+  <div class="row" style="justify-content:space-between;margin-top:8px">
+    <div><div class="th">Match clock (game time)</div><div class="big" id="clock">0:00.0</div></div>
+    <div style="text-align:right"><div class="th">App state now</div><span class="chip" id="stateChip">—</span></div>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button id="startBtn">Start match</button>
+    <button id="resetBtn" class="light">Reset</button>
+  </div>
+  <label class="switch" style="margin-top:12px"><input type="checkbox" id="saveBox"> Save my place when I leave <span class="th">(the game's own save)</span></label>
+</div>
+
+<div class="card">
+  <h2>What to do <span class="th">ทำตามนี้</span></h2>
+  <ol>
+    <li>Press <b>Start match</b>. Watch the clock run.</li>
+    <li>Switch to <b>LINE</b> (do not lock the screen, do not close this page).</li>
+    <li>Wait <b>60 seconds</b> (the teacher counts).</li>
+    <li>Come back here. Read the result below.</li>
+    <li>Do <b>not</b> press refresh. Refresh looks like a restart.</li>
+  </ol>
+</div>
+
+<!-- RESULT -->
+<div class="card orange" id="resultCard">
+  <h2>2 · Result of your last trip <span class="th">ผลการออกไปครั้งล่าสุด</span></h2>
+  <div id="resultEmpty" class="th">No trip yet. Start a match, switch to LINE, come back.</div>
+  <div id="resultBody" hidden>
+    <div class="verdict" id="verdict">—</div>
+    <div id="verdictText" style="margin-bottom:10px"></div>
+    <table>
+      <tr><td>You were away</td><td id="rAway">—</td></tr>
+      <tr><td>Match clock moved while away</td><td id="rMoved">—</td></tr>
+      <tr><td>The page was restarted?</td><td id="rRestart">—</td></tr>
+      <tr><td>Your result for the board</td><td id="rLetter" style="font-weight:800;color:#222286">—</td></tr>
+    </table>
+  </div>
+  <svg id="diagram" viewBox="0 0 340 150" style="width:100%;margin-top:12px;background:#fff;border-radius:10px">
+    <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#5f6368"/></marker></defs>
+    <g stroke="#5f6368" stroke-width="1.6" fill="none" marker-end="url(#ar)">
+      <path d="M92,38 L140,38"/>   <!-- FG -> BG -->
+      <path d="M140,52 L92,52"/>   <!-- BG -> FG -->
+      <path d="M200,58 L200,92"/>   <!-- BG -> SUS -->
+      <path d="M150,112 L60,60"/>  <!-- SUS -> FG -->
+      <path d="M250,114 L270,114"/> <!-- SUS -> KILLED -->
+    </g>
+    <g id="nFG"><rect x="6" y="22" width="86" height="40" rx="10"/><text x="49" y="47" text-anchor="middle" font-size="13" font-weight="700">Foreground</text></g>
+    <g id="nBG"><rect x="140" y="22" width="120" height="40" rx="10"/><text x="200" y="47" text-anchor="middle" font-size="13" font-weight="700">Background</text></g>
+    <g id="nSUS"><rect x="150" y="94" width="100" height="40" rx="10"/><text x="200" y="119" text-anchor="middle" font-size="13" font-weight="700">Suspended</text></g>
+    <g id="nKILL"><rect x="272" y="94" width="64" height="40" rx="10"/><text x="304" y="119" text-anchor="middle" font-size="13" font-weight="700">Killed</text></g>
+  </svg>
+  <div class="note">Highlighted = where this phone took the page on your last trip (worked out from the clock, not read from the phone).</div>
+</div>
+
+<!-- THREADS -->
+<div class="card green">
+  <h2>3 · Threads: one hand or two? <span class="th">เธรด</span></h2>
+  <canvas id="spin" width="600" height="160"></canvas>
+  <div class="row" style="margin-top:8px">
+    <button id="tapBtn" class="light">Tap me: <span id="taps">0</span></button>
+    <span id="loadStatus" class="th">Ready.</span>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button id="mainBtn">Load on the UI thread (3 s)</button>
+    <button id="workerBtn">Load on a second thread (3 s)</button>
+  </div>
+  <p class="th" style="margin:10px 0 0">While it loads: does the spinner keep turning? Do your taps count right away?</p>
+</div>
+
+<div class="card">
+  <h2>Push it (only if you got B) <span class="th">ลองบีบเครื่อง</span></h2>
+  <ol>
+    <li>Start a new match here.</li>
+    <li>Open the camera and take one photo, then open 3–4 big apps (TikTok, Instagram, a game).</li>
+    <li>Come back here. Did your result change to C?</li>
+  </ol>
+</div>
+
+<details class="card"><summary><b>Event log</b> <span class="th">(for the teacher)</span></summary><div class="log" id="log"></div></details>
+
+<p class="note">Made for 321-1209 Fundamental Computer Systems. Phones and browsers handle background pages differently, and this changes with OS versions. That difference is what we measure. Nothing is sent anywhere; the page keeps a small note in this browser only.</p>
+
+<script>
+(function(){
+  "use strict";
+  var KEY = "funcom_statelab_w5";
+  var TICK_MS = 100;            // the match clock adds 0.1 s per timer tick
+  var game = { playing:false, t:0, started:0 };
+  var hiddenAt = null, tAtHide = 0;
+  var lastTrip = null;          // {away, moved, restarted, restored}
+
+  var $ = function(id){ return document.getElementById(id); };
+  function now(){ return Date.now(); }
+  function fmt(t){ var m=Math.floor(t/60), s=t-m*60; return m+":"+(s<10?"0":"")+s.toFixed(1); }
+  function log(msg){
+    var d=new Date(), line=d.toTimeString().slice(0,8)+"  "+msg+"\n";
+    var el=$("log"); el.textContent = line + el.textContent;
+  }
+  function store(obj){ try{ localStorage.setItem(KEY, JSON.stringify(obj)); }catch(e){} }
+  function load(){ try{ var s=localStorage.getItem(KEY); return s?JSON.parse(s):null; }catch(e){ return null; } }
+
+  // the lab's own notebook (always on) + the game's save (only when the switch is on)
+  function note(){
+    var prev = load() || {};
+    store({ playing:game.playing, t:game.t, lastSeen:now(),
+            save: $("saveBox").checked ? (game.playing ? {t:game.t} : null) : null,
+            saveOn: $("saveBox").checked, prevSave: prev.save || null });
+  }
+
+  // ---------- match clock: a timer adds 0.1 s per tick ----------
+  setInterval(function(){
+    if(game.playing){ game.t += TICK_MS/1000; }
+    $("clock").textContent = fmt(game.t);
+  }, TICK_MS);
+  setInterval(function(){ if(game.playing) note(); }, 1000);
+
+  // ---------- bouncing ball (drawn every frame) ----------
+  var bc=$("ball"), bx=bc.getContext("2d"), x=40, vx=4;
+  function drawBall(){
+    bx.clearRect(0,0,bc.width,bc.height);
+    bx.fillStyle="#E8F0FE"; bx.fillRect(0,130,bc.width,30);
+    if(game.playing){ x+=vx; if(x>bc.width-30||x<30) vx=-vx; }
+    bx.beginPath(); bx.arc(x,80,26,0,Math.PI*2); bx.fillStyle= game.playing?"#222286":"#9aa0a6"; bx.fill();
+    requestAnimationFrame(drawBall);
+  }
+  requestAnimationFrame(drawBall);
+
+  // ---------- state chip and diagram ----------
+  function setChip(txt){ $("stateChip").textContent = txt; }
+  function paint(path){
+    var all=["nFG","nBG","nSUS","nKILL"];
+    all.forEach(function(id){
+      var g=$(id), r=g.querySelector("rect"), t=g.querySelector("text");
+      var on = path.indexOf(id)>=0;
+      r.setAttribute("fill", on ? (id==="nKILL"?"#F4CCCC":"#222286") : "#F3F3F3");
+      r.setAttribute("stroke", on ? "#222286" : "#c4c7c5");
+      t.setAttribute("fill", on && id!=="nKILL" ? "#fff" : "#1b1b1f");
+    });
+  }
+  paint(["nFG"]);
+
+  function showResult(trip){
+    lastTrip = trip;
+    $("resultEmpty").hidden = true; $("resultBody").hidden = false;
+    $("rAway").textContent = Math.round(trip.away) + " s";
+    $("rMoved").textContent = trip.restarted ? "— (page restarted)" : trip.moved.toFixed(1) + " s";
+    $("rRestart").textContent = trip.restarted ? "Yes" : "No";
+    var letter, title, text, path;
+    if(trip.restarted){
+      letter="C"; title="C · Killed, then started again";
+      text = trip.restored
+        ? "The phone closed this page while you were away. The game had saved your place, so the match continues at "+fmt(trip.restoredAt)+"."
+        : "The phone closed this page while you were away. Nothing was saved, so your match is lost. The clock starts from 0.";
+      path=["nFG","nBG","nSUS","nKILL"];
+    } else {
+      var r = trip.away>0 ? trip.moved/trip.away : 0;
+      if(r >= 0.8){ letter="A"; title="A · Kept running"; text="The page kept getting turns on the CPU while you were away. The match went on without you."; path=["nFG","nBG"]; }
+      else if(r > 0.02){ letter="A/B"; title="Slowed down, then maybe frozen"; text="The page got only a few turns while you were away ("+(r*100).toFixed(0)+"% of normal). The OS gave it less time."; path=["nFG","nBG","nSUS"]; }
+      else { letter="B"; title="B · Paused (suspended)"; text="The page got no turns while you were away. It stayed in memory and continued from where it was."; path=["nFG","nBG","nSUS"]; }
+    }
+    $("verdict").textContent = title; $("verdictText").textContent = text; $("rLetter").textContent = letter;
+    paint(path);
+  }
+
+  // ---------- leaving and coming back ----------
+  document.addEventListener("visibilitychange", function(){
+    if(document.hidden){
+      hiddenAt = now(); tAtHide = game.t;
+      log("hidden (went to background) · clock "+fmt(game.t)+(($("saveBox").checked&&game.playing)?" · game saved":""));
+      note();
+    } else {
+      setChip("Foreground");
+      if(hiddenAt!==null){
+        var away=(now()-hiddenAt)/1000, moved=game.t-tAtHide;
+        log("visible again after "+away.toFixed(1)+" s · clock moved "+moved.toFixed(1)+" s");
+        if(game.playing && away>=3) showResult({away:away, moved:moved, restarted:false});
+        hiddenAt=null;
+      }
+    }
+  });
+  window.addEventListener("pagehide", function(){ note(); });
+  window.addEventListener("freeze", function(){ log("freeze event"); note(); });
+  window.addEventListener("resume", function(){ log("resume event"); });
+
+  // ---------- on load: was a match running when the page was closed? ----------
+  (function checkRestart(){
+    var s = load();
+    setChip("Foreground");
+    var discarded = !!document.wasDiscarded;
+    if(s && s.playing && (now()-s.lastSeen) < 30*60*1000){
+      var away = (now()-s.lastSeen)/1000;
+      var saved = s.saveOn && s.save;
+      if(s.saveOn) $("saveBox").checked = true;
+      if(saved){ game.t = s.save.t; game.playing = true; }
+      log("page started again while a match was running"+(discarded?" (browser says: discarded)":"")+(saved?" · restored from save":" · no save"));
+      showResult({away:away, moved:0, restarted:true, restored:!!saved, restoredAt:game.t});
+      note();
+    } else {
+      log("page opened");
+    }
+    updateButtons();
+  })();
+
+  function updateButtons(){ $("startBtn").textContent = game.playing ? "Match running…" : "Start match"; $("startBtn").disabled = game.playing; }
+  $("startBtn").onclick = function(){ game.playing=true; game.t=0; game.started=now(); log("match started"); note(); updateButtons(); };
+  $("resetBtn").onclick = function(){ game.playing=false; game.t=0; try{localStorage.removeItem(KEY);}catch(e){} log("reset"); updateButtons();
+                                      $("resultEmpty").hidden=false; $("resultBody").hidden=true; paint(["nFG"]); };
+  $("saveBox").onchange = function(){ note(); log("save switch "+(this.checked?"ON":"OFF")); };
+
+  // ---------- threads ----------
+  var sc=$("spin"), sx=sc.getContext("2d"), ang=0, last=performance.now();
+  function drawSpin(t){
+    var dt=t-last; last=t; ang += dt*0.006;
+    sx.clearRect(0,0,sc.width,sc.height);
+    var cx=sc.width/2, cy=sc.height/2;
+    for(var i=0;i<12;i++){
+      var a=ang+i*Math.PI/6;
+      sx.globalAlpha = (i+1)/12;
+      sx.beginPath(); sx.arc(cx+Math.cos(a)*48, cy+Math.sin(a)*48, 9, 0, Math.PI*2);
+      sx.fillStyle="#222286"; sx.fill();
+    }
+    sx.globalAlpha=1;
+    requestAnimationFrame(drawSpin);
+  }
+  requestAnimationFrame(drawSpin);
+
+  var taps=0;
+  $("tapBtn").onclick=function(){ taps++; $("taps").textContent=taps; };
+
+  function busy(ms){ var end=performance.now()+ms, x=0; while(performance.now()<end){ x+=Math.sqrt(x+1); } return x; }
+
+  $("mainBtn").onclick=function(){
+    $("loadStatus").textContent="Loading on the UI thread…";
+    log("load on UI thread (3 s)");
+    // let the label paint first, then block the UI thread for 3 seconds
+    setTimeout(function(){
+      var t0=performance.now(); busy(3000);
+      $("loadStatus").textContent="Done ("+((performance.now()-t0)/1000).toFixed(1)+" s). Did the screen freeze?";
+    }, 60);
+  };
+
+  var worker=null;
+  try{
+    var src="onmessage=function(e){var end=performance.now()+e.data,x=0;while(performance.now()<end){x+=Math.sqrt(x+1);}postMessage(e.data);}";
+    worker=new Worker(URL.createObjectURL(new Blob([src],{type:"text/javascript"})));
+    worker.onmessage=function(e){ $("loadStatus").textContent="Done ("+(e.data/1000).toFixed(1)+" s) on the second thread."; log("second thread finished"); };
+  }catch(e){ worker=null; }
+  $("workerBtn").onclick=function(){
+    if(!worker){ $("loadStatus").textContent="This browser cannot start a second thread here."; return; }
+    $("loadStatus").textContent="Loading on a second thread…"; log("load on second thread (3 s)");
+    worker.postMessage(3000);
+  };
+})();
+</script>
+</body>
+</html>
